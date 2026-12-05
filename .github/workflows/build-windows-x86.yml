@@ -36,9 +36,12 @@ jobs:
           echo "VCPKG_INSTALLED_DIR=${{ github.workspace }}\build\vcpkg_installed" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Setup Vulkan
+        shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
-          $ver = (Invoke-WebRequest -Uri "https://vulkan.lunarg.com/sdk/latest.json" | ConvertFrom-Json).windows
+          $ver = $null
+          for ($i = 0; $i -lt 5 -and -not $ver; $i++) { try { $ver = (Invoke-RestMethod -Uri "https://vulkan.lunarg.com/sdk/latest.json").windows } catch { Write-Host "retry $i : $_"; Start-Sleep -Seconds 10 } }
+          if (-not $ver) { throw "Could not read the latest Vulkan SDK version" }
           echo Version $ver
           Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$ver/windows/vulkansdk-windows-X64-$ver.exe" -OutFile VulkanSDK.exe
           echo Downloaded
