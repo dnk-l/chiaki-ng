@@ -2347,6 +2347,14 @@ DialogView {
                             }
                         }
                         CheckBox {
+                            text: qsTr("Mouse as Right Stick (keyboard & mouse mode, Windows)")
+                            checked: Chiaki.settings.mouseStickEnabled
+                            onToggled: Chiaki.settings.mouseStickEnabled = checked
+                            Layout.alignment: Qt.AlignRight
+                            Material.roundedScale: Material.SmallScale
+                            Material.background: visualFocus ? Material.accent : undefined
+                        }
+                        CheckBox {
                             text: qsTr("Enable Mouse Touchpad")
                             checked: {
                                 Chiaki.settings.mouseTouchEnabled
