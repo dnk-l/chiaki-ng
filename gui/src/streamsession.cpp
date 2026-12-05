@@ -515,6 +515,22 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	chiaki_controller_state_set_idle(&keyboard_state);
 	chiaki_controller_state_set_idle(&touch_state);
 	touch_tracker=QMap<int, uint8_t>();
+	mouse_stick_enabled = connect_info.settings->GetMouseStickEnabled();
+	if(mouse_stick_enabled)
+	{
+		// mouse buttons and motion now drive the controller, not the touchpad
+		mouse_touch_enabled = false;
+		mouse_stick.SetConfig(connect_info.settings->GetMouseStickConfig());
+		mouse_button_map = connect_info.settings->GetMouseButtonMapping();
+		kbm_timer = new QTimer(this);
+		kbm_timer->setTimerType(Qt::PreciseTimer);
+		// matches the minimum interval between two controller packets in lib/src/feedbacksender.c
+		kbm_timer->setInterval(8);
+		connect(kbm_timer, &QTimer::timeout, this, &StreamSession::KbmTick);
+		kbm_clock.start();
+		kbm_last_tick_ns = kbm_clock.nsecsElapsed();
+		kbm_timer->start();
+	}
 	mouse_touch_id=-1;
 	dpad_touch_id =-1;
 	chiaki_controller_state_set_idle(&dpad_touch_state);
@@ -900,6 +916,15 @@ void StreamSession::GoHome()
 
 void StreamSession::HandleMousePressEvent(QMouseEvent *event)
 {
+	if(mouse_stick_enabled)
+	{
+		if(mouse_button_map.contains(event->button()))
+		{
+			ApplyMappedButton(mouse_button_map[event->button()], true);
+			SendFeedbackState();
+		}
+		return;
+	}
 	if(!mouse_touch_enabled)
 		return;
 	// left button for touchpad gestures, others => touchpad click
@@ -910,6 +935,15 @@ void StreamSession::HandleMousePressEvent(QMouseEvent *event)
 
 void StreamSession::HandleMouseReleaseEvent(QMouseEvent *event)
 {
+	if(mouse_stick_enabled)
+	{
+		if(mouse_button_map.contains(event->button()))
+		{
+			ApplyMappedButton(mouse_button_map[event->button()], false);
+			SendFeedbackState();
+		}
+		return;
+	}
 	if(!mouse_touch_enabled)
 		return;
 	// left button => end of touchpad gesture
@@ -957,7 +991,29 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 
 	int button = key_map[Qt::Key(event->key())];
 	bool press_event = event->type() == QEvent::Type::KeyPress;
+	ApplyMappedButton(button, press_event);
+	SendFeedbackState();
+}
 
+bool StreamSession::ApplyMappedButton(int button, bool press_event)
+{
+	if(mouse_stick_enabled)
+	{
+		// left stick keys go through KeyStick: proper diagonals, opposite keys handled
+		switch(button)
+		{
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP):
+				key_stick.SetKey(kbm::Dir::Up, press_event); UpdateKeyStick(); return true;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN):
+				key_stick.SetKey(kbm::Dir::Down, press_event); UpdateKeyStick(); return true;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP):
+				key_stick.SetKey(kbm::Dir::Right, press_event); UpdateKeyStick(); return true;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN):
+				key_stick.SetKey(kbm::Dir::Left, press_event); UpdateKeyStick(); return true;
+			default:
+				break;
+		}
+	}
 	switch(button)
 	{
 		case CHIAKI_CONTROLLER_ANALOG_BUTTON_L2:
@@ -998,6 +1054,41 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 			break;
 	}
 
+	return true;
+}
+
+void StreamSession::UpdateKeyStick()
+{
+	auto v = key_stick.Value();
+	keyboard_state.left_x = kbm::ToAxis(v.x);
+	keyboard_state.left_y = kbm::ToAxis(v.y);
+}
+
+void StreamSession::KbmTick()
+{
+	qint64 now = kbm_clock.nsecsElapsed();
+	double dt = (now - kbm_last_tick_ns) / 1e9;
+	kbm_last_tick_ns = now;
+	bool aiming = keyboard_state.l2_state > 0;
+	auto v = mouse_stick.Process(kbm_dx, kbm_dy, dt, aiming);
+	kbm_dx = 0;
+	kbm_dy = 0;
+	int16_t rx = kbm::ToAxis(v.x);
+	int16_t ry = kbm::ToAxis(v.y);
+	if(rx == keyboard_state.right_x && ry == keyboard_state.right_y)
+		return;
+	keyboard_state.right_x = rx;
+	keyboard_state.right_y = ry;
+	SendFeedbackState();
+}
+
+void StreamSession::ReleaseAllKbmInputs()
+{
+	chiaki_controller_state_set_idle(&keyboard_state);
+	key_stick.Reset();
+	mouse_stick.Reset();
+	kbm_dx = 0;
+	kbm_dy = 0;
 	SendFeedbackState();
 }
 

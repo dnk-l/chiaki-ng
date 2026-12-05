@@ -996,6 +996,106 @@ void Settings::SetMouseTouchEnabled(bool enabled)
 	settings.setValue("settings/mouse_touch_enabled", enabled);
 }
 
+bool Settings::GetMouseStickEnabled() const
+{
+	return settings.value("kbm/mouse_stick_enabled", false).toBool();
+}
+
+void Settings::SetMouseStickEnabled(bool enabled)
+{
+	settings.setValue("kbm/mouse_stick_enabled", enabled);
+}
+
+static QString KbmCurveToString(const kbm::ResponseCurve &curve)
+{
+	QStringList parts;
+	for(const auto &p : curve.Points())
+		parts.append(QString("%1:%2").arg(p.in, 0, 'f', 4).arg(p.out, 0, 'f', 4));
+	return parts.join(';');
+}
+
+static kbm::ResponseCurve KbmCurveFromString(const QString &str)
+{
+	std::vector<kbm::CurvePoint> points;
+	for(const auto &part : str.split(';', Qt::SkipEmptyParts))
+	{
+		auto xy = part.split(':');
+		bool ok_x = false, ok_y = false;
+		if(xy.size() != 2)
+			continue;
+		double x = xy[0].toDouble(&ok_x), y = xy[1].toDouble(&ok_y);
+		if(ok_x && ok_y)
+			points.push_back({x, y});
+	}
+	kbm::ResponseCurve curve;
+	if(points.size() >= 2)
+		curve.Set(points);
+	return curve;
+}
+
+kbm::MouseStickConfig Settings::GetMouseStickConfig() const
+{
+	kbm::MouseStickConfig c;
+	c.counts_per_sec_full = settings.value("kbm/counts_per_sec_full", c.counts_per_sec_full).toDouble();
+	c.sens_x = settings.value("kbm/sens_x", c.sens_x).toDouble();
+	c.sens_y = settings.value("kbm/sens_y", c.sens_y).toDouble();
+	c.aim_multiplier = settings.value("kbm/aim_multiplier", c.aim_multiplier).toDouble();
+	c.anti_deadzone = settings.value("kbm/anti_deadzone", c.anti_deadzone).toDouble();
+	c.input_deadzone = settings.value("kbm/input_deadzone", c.input_deadzone).toDouble();
+	c.max_output = settings.value("kbm/max_output", c.max_output).toDouble();
+	c.smoothing = settings.value("kbm/smoothing", c.smoothing).toDouble();
+	c.invert_y = settings.value("kbm/invert_y", c.invert_y).toBool();
+	if(settings.contains("kbm/curve"))
+		c.curve = KbmCurveFromString(settings.value("kbm/curve").toString());
+	return c;
+}
+
+void Settings::SetMouseStickConfig(const kbm::MouseStickConfig &c)
+{
+	settings.setValue("kbm/counts_per_sec_full", c.counts_per_sec_full);
+	settings.setValue("kbm/sens_x", c.sens_x);
+	settings.setValue("kbm/sens_y", c.sens_y);
+	settings.setValue("kbm/aim_multiplier", c.aim_multiplier);
+	settings.setValue("kbm/anti_deadzone", c.anti_deadzone);
+	settings.setValue("kbm/input_deadzone", c.input_deadzone);
+	settings.setValue("kbm/max_output", c.max_output);
+	settings.setValue("kbm/smoothing", c.smoothing);
+	settings.setValue("kbm/invert_y", c.invert_y);
+	settings.setValue("kbm/curve", KbmCurveToString(c.curve));
+}
+
+QMap<int, int> Settings::GetMouseButtonMapping() const
+{
+	QMap<int, int> result = {
+		{Qt::LeftButton, CHIAKI_CONTROLLER_ANALOG_BUTTON_R2},
+		{Qt::RightButton, CHIAKI_CONTROLLER_ANALOG_BUTTON_L2},
+		{Qt::MiddleButton, CHIAKI_CONTROLLER_BUTTON_R3},
+	};
+	if(settings.contains("kbm/mouse_buttons"))
+	{
+		result.clear();
+		for(const auto &part : settings.value("kbm/mouse_buttons").toString().split(';', Qt::SkipEmptyParts))
+		{
+			auto kv = part.split(':');
+			bool ok_k = false, ok_v = false;
+			if(kv.size() != 2)
+				continue;
+			int k = kv[0].toInt(&ok_k), v = kv[1].toInt(&ok_v);
+			if(ok_k && ok_v)
+				result[k] = v;
+		}
+	}
+	return result;
+}
+
+void Settings::SetMouseButtonMapping(const QMap<int, int> &mapping)
+{
+	QStringList parts;
+	for(auto it = mapping.begin(); it != mapping.end(); ++it)
+		parts.append(QString("%1:%2").arg(it.key()).arg(it.value()));
+	settings.setValue("kbm/mouse_buttons", parts.join(';'));
+}
+
 
 bool Settings::GetDpadTouchEnabled() const
 {

@@ -4,6 +4,7 @@
 #include "chiaki/log.h"
 #include "chiaki/time.h"
 #include "streamsession.h"
+#include "kbmrawinput.h"
 
 #include <qpa/qplatformnativeinterface.h>
 
@@ -2756,6 +2757,7 @@ void QmlMainWindow::setKeepVideo(bool keep)
 
 void QmlMainWindow::grabInput()
 {
+    kbmUnlock(true);
     setCursor(Qt::ArrowCursor);
     grab_input++;
     if (session)
@@ -5161,6 +5163,7 @@ renderer_backend_ready:
     connect(backend, &QmlBackend::sessionChanged, this, [this, exit_app_on_stream_exit](StreamSession *s) {
         const bool preserve_startup_warmup = s && startup_warmup_preserve_next_session_change;
         startup_warmup_preserve_next_session_change = false;
+        kbmSessionChanged(s);
         session = s;
         stream_session_active.storeRelease(s ? 1 : 0);
         startup_video_visible_generation.fetchAndAddRelaxed(1);
@@ -7647,8 +7650,89 @@ void QmlMainWindow::render()
 
 }
 
+void QmlMainWindow::kbmSessionChanged(StreamSession *s)
+{
+    if (kbm_raw) {
+        kbmUnlock(false);
+        qGuiApp->removeNativeEventFilter(kbm_raw);
+        delete kbm_raw;
+        kbm_raw = nullptr;
+    }
+    if (!s || !s->MouseStickEnabled())
+        return;
+    if (!KbmRawInput::Supported()) {
+        qCWarning(chiakiGui) << "Mouse as right stick: raw mouse input is only implemented on Windows";
+        return;
+    }
+    QPointer<StreamSession> target(s);
+    kbm_raw = new KbmRawInput([this, target](long dx, long dy) {
+        if (kbm_locked && target)
+            target->AddRawMouseDelta(dx, dy);
+    });
+    qGuiApp->installNativeEventFilter(kbm_raw);
+    if (!kbm_raw->Start(this))
+        qCWarning(chiakiGui) << "Mouse as right stick: RegisterRawInputDevices failed";
+    if (!kbm_clip_timer) {
+        kbm_clip_timer = new QTimer(this);
+        kbm_clip_timer->setInterval(250);
+        // Windows can drop the cursor clip (window moved, UAC prompt...), re-apply it
+        connect(kbm_clip_timer, &QTimer::timeout, this, [this] {
+            if (kbm_locked && isActive())
+                KbmRawInput::LockCursor(this);
+        });
+        connect(this, &QWindow::activeChanged, this, [this] {
+            // never keep keys pressed or the mouse captured when another window gets focus
+            if (!isActive() && kbm_locked)
+                kbmUnlock(true);
+        });
+    }
+}
+
+void QmlMainWindow::kbmLock()
+{
+    if (!kbm_raw || !kbm_raw->Running() || kbm_locked || grab_input)
+        return;
+    kbm_locked = true;
+    setCursor(Qt::BlankCursor);
+    KbmRawInput::LockCursor(this);
+    kbm_clip_timer->start();
+    qCInfo(chiakiGui) << "Mouse captured (Ctrl+Alt+F12 or Alt+Tab to release)";
+}
+
+void QmlMainWindow::kbmUnlock(bool release_inputs)
+{
+    if (kbm_clip_timer)
+        kbm_clip_timer->stop();
+    if (kbm_locked) {
+        KbmRawInput::UnlockCursor();
+        setCursor(Qt::ArrowCursor);
+        kbm_locked = false;
+    }
+    if (release_inputs && session && session->MouseStickEnabled())
+        session->ReleaseAllKbmInputs();
+}
+
 bool QmlMainWindow::handleShortcut(QKeyEvent *event)
 {
+    if (session && session->MouseStickEnabled()) {
+        // Emergency: free the mouse and release every key/button, Ctrl+Alt+F12
+        if (event->key() == Qt::Key_F12
+            && event->modifiers().testFlag(Qt::ControlModifier)
+            && event->modifiers().testFlag(Qt::AltModifier)) {
+            kbmUnlock(true);
+            return true;
+        }
+        // Ctrl is a game key in this mode (crouch): Ctrl+Z/S/Q... must reach the game, not
+        // toggle zoom or close the window. Only F11 (fullscreen) stays active.
+        if (event->modifiers() == Qt::NoModifier && event->key() == Qt::Key_F11) {
+            if (windowState() != Qt::WindowFullScreen)
+                fullscreenTime();
+            else
+                normalTime();
+            return true;
+        }
+        return false;
+    }
     if (event->modifiers() == Qt::NoModifier) {
         switch (event->key()) {
         case Qt::Key_F11:
@@ -7709,6 +7793,11 @@ bool QmlMainWindow::event(QEvent *event)
     case QEvent::MouseButtonRelease:
         if (static_cast<QMouseEvent*>(event)->source() != Qt::MouseEventNotSynthesized)
             return true;
+        if (session && !grab_input && session->MouseStickEnabled() && !kbm_locked) {
+            if (event->type() == QEvent::MouseButtonPress && isActive())
+                kbmLock();
+            return true;
+        }
         if (session && !grab_input) {
             if (event->type() == QEvent::MouseMove)
                 session->HandleMouseMoveEvent(static_cast<QMouseEvent*>(event), width(), height());

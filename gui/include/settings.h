@@ -6,6 +6,7 @@
 #include <chiaki/session.h>
 
 #include "host.h"
+#include "kbmstick.h"
 
 #include <QSettings>
 #include <QList>
@@ -442,6 +443,15 @@ class Settings : public QObject
 
 		bool GetMouseTouchEnabled() const;
 		void SetMouseTouchEnabled(bool enabled);
+
+		// Keyboard & mouse -> controller ("mouse as right stick") mode
+		bool GetMouseStickEnabled() const;
+		void SetMouseStickEnabled(bool enabled);
+		kbm::MouseStickConfig GetMouseStickConfig() const;
+		void SetMouseStickConfig(const kbm::MouseStickConfig &config);
+		// Qt::MouseButton -> Chiaki button (same encoding as the keyboard mapping)
+		QMap<int, int> GetMouseButtonMapping() const;
+		void SetMouseButtonMapping(const QMap<int, int> &mapping);
 
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);

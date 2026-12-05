@@ -31,6 +31,7 @@
 #include "sessionlog.h"
 #include "controllermanager.h"
 #include "settings.h"
+#include "kbmstick.h"
 
 #include <QObject>
 #include <QImage>
@@ -229,6 +230,19 @@ class StreamSession : public QObject
 		float haptic_override;
 		bool keyboard_controller_enabled;
 		bool mouse_touch_enabled;
+		// keyboard & mouse -> controller mode
+		bool mouse_stick_enabled = false;
+		kbm::MouseStick mouse_stick;
+		kbm::KeyStick key_stick;
+		QMap<int, int> mouse_button_map;
+		qint64 kbm_dx = 0, kbm_dy = 0;
+		QTimer *kbm_timer = nullptr;
+		QElapsedTimer kbm_clock;
+		qint64 kbm_last_tick_ns = 0;
+		quint64 kbm_raw_events = 0;
+		bool ApplyMappedButton(int button, bool press);
+		void UpdateKeyStick();
+		void KbmTick();
 		bool dpad_regular;
 		bool dpad_regular_touch_switched;
 		uint dpad_touch_shortcut1;
@@ -379,6 +393,16 @@ class StreamSession : public QObject
 		void ReadMic(const QByteArray &micdata);
 
 		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
+
+		bool MouseStickEnabled() const { return mouse_stick_enabled; }
+		// Raw relative mouse motion (counts), accumulated until the next send tick
+		void AddRawMouseDelta(long dx, long dy) { kbm_dx += dx; kbm_dy += dy; kbm_raw_events++; }
+		// Releases every key, button and stick driven by keyboard/mouse (focus loss, emergency key)
+		void ReleaseAllKbmInputs();
+		void SetMouseStickConfig(const kbm::MouseStickConfig &config) { mouse_stick.SetConfig(config); }
+		// Last values actually sent for the keyboard/mouse sticks, for the live visualizer
+		QPointF KbmRightStick() const { return QPointF(keyboard_state.right_x / 32767.0, keyboard_state.right_y / 32767.0); }
+		QPointF KbmLeftStick() const { return QPointF(keyboard_state.left_x / 32767.0, keyboard_state.left_y / 32767.0); }
 
 	signals:
 		void FfmpegFrameAvailable();

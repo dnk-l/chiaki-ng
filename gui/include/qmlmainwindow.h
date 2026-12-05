@@ -265,6 +265,10 @@ private:
     void refreshPendingFrameAge();
     void snapshotPendingFrame();
     bool handleShortcut(QKeyEvent *event);
+    // keyboard & mouse -> controller mode
+    void kbmSessionChanged(StreamSession *s);
+    void kbmLock();
+    void kbmUnlock(bool release_inputs);
     bool event(QEvent *event) override;
     QObject *focusObject() const override;
     void updateQueueDepthAverage(int depth);
@@ -314,6 +318,9 @@ private:
     bool keep_video = false;
     RenderBackend render_backend = RenderBackend::Vulkan;
     int grab_input = 0;
+    class KbmRawInput *kbm_raw = nullptr;
+    QTimer *kbm_clip_timer = nullptr;
+    bool kbm_locked = false;
     int dropped_frames = 0;
     bool is_window_adjustable = false;
     bool is_stream_window_adjustable = false;
