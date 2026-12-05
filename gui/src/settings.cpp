@@ -1062,6 +1062,7 @@ void Settings::SetMouseStickConfig(const kbm::MouseStickConfig &c)
 	settings.setValue("kbm/smoothing", c.smoothing);
 	settings.setValue("kbm/invert_y", c.invert_y);
 	settings.setValue("kbm/curve", KbmCurveToString(c.curve));
+	emit KbmConfigChanged();
 }
 
 QMap<int, int> Settings::GetMouseButtonMapping() const
@@ -1086,6 +1087,39 @@ QMap<int, int> Settings::GetMouseButtonMapping() const
 		}
 	}
 	return result;
+}
+
+QList<KbmProfile> Settings::GetKbmProfiles() const
+{
+	QList<KbmProfile> profiles;
+	if(settings.contains("kbm/profiles") && KbmProfilesFromJson(settings.value("kbm/profiles").toString(), &profiles))
+		return profiles;
+	return KbmDefaultGta6Profiles();
+}
+
+void Settings::SetKbmProfiles(const QList<KbmProfile> &profiles)
+{
+	settings.setValue("kbm/profiles", KbmProfilesToJson(profiles));
+}
+
+double Settings::GetKbmCurveExponent() const
+{
+	return settings.value("kbm/curve_exponent", 1.0).toDouble();
+}
+
+void Settings::SetKbmCurveExponent(double e)
+{
+	settings.setValue("kbm/curve_exponent", e);
+}
+
+int Settings::GetKbmActiveProfile() const
+{
+	return settings.value("kbm/active_profile", 0).toInt();
+}
+
+void Settings::SetKbmActiveProfile(int index)
+{
+	settings.setValue("kbm/active_profile", index);
 }
 
 void Settings::SetMouseButtonMapping(const QMap<int, int> &mapping)

@@ -1,4 +1,7 @@
 #include "qmlsettings.h"
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QFile>
 #include "sessionlog.h"
 
 #include <QSet>
@@ -818,6 +821,86 @@ void QmlSettings::setMouseStickEnabled(bool enabled)
 {
     settings->SetMouseStickEnabled(enabled);
     emit mouseStickEnabledChanged();
+}
+
+double QmlSettings::kbmValue(const QString &name) const
+{
+    auto c = settings->GetMouseStickConfig();
+    if (name == "sens_x") return c.sens_x;
+    if (name == "sens_y") return c.sens_y;
+    if (name == "aim_multiplier") return c.aim_multiplier;
+    if (name == "counts_per_sec_full") return c.counts_per_sec_full;
+    if (name == "anti_deadzone") return c.anti_deadzone;
+    if (name == "input_deadzone") return c.input_deadzone;
+    if (name == "max_output") return c.max_output;
+    if (name == "smoothing") return c.smoothing;
+    if (name == "invert_y") return c.invert_y ? 1.0 : 0.0;
+    if (name == "curve_exponent") return settings->GetKbmCurveExponent();
+    return 0.0;
+}
+
+void QmlSettings::setKbmValue(const QString &name, double value)
+{
+    auto c = settings->GetMouseStickConfig();
+    if (name == "sens_x") c.sens_x = value;
+    else if (name == "sens_y") c.sens_y = value;
+    else if (name == "aim_multiplier") c.aim_multiplier = value;
+    else if (name == "counts_per_sec_full") c.counts_per_sec_full = value;
+    else if (name == "anti_deadzone") c.anti_deadzone = value;
+    else if (name == "input_deadzone") c.input_deadzone = value;
+    else if (name == "max_output") c.max_output = value;
+    else if (name == "smoothing") c.smoothing = value;
+    else if (name == "invert_y") c.invert_y = value != 0.0;
+    else if (name == "curve_exponent") {
+        settings->SetKbmCurveExponent(value);
+        c.curve = kbm::ResponseCurve::FromExponent(value);
+    }
+    else return;
+    settings->SetMouseStickConfig(c);
+}
+
+QString QmlSettings::kbmProfileSummary() const
+{
+    QStringList lines;
+    for (const auto &p : settings->GetKbmProfiles())
+        lines.append(QString("%1 : %2").arg(QKeySequence(p.switch_key).toString(), p.name));
+    return lines.join("   ");
+}
+
+bool QmlSettings::exportKbmProfiles(const QUrl &url) const
+{
+    QFile file(url.toLocalFile());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    QJsonObject obj = QJsonDocument::fromJson(KbmProfilesToJson(settings->GetKbmProfiles()).toUtf8()).object();
+    QJsonObject sens;
+    for (const auto &k : { "sens_x", "sens_y", "aim_multiplier", "counts_per_sec_full", "anti_deadzone",
+                           "input_deadzone", "max_output", "smoothing", "invert_y", "curve_exponent" })
+        sens[k] = kbmValue(k);
+    obj["sensitivity"] = sens;
+    return file.write(QJsonDocument(obj).toJson(QJsonDocument::Indented)) > 0;
+}
+
+bool QmlSettings::importKbmProfiles(const QUrl &url)
+{
+    QFile file(url.toLocalFile());
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QString text = QString::fromUtf8(file.readAll());
+    QList<KbmProfile> profiles;
+    if (!KbmProfilesFromJson(text, &profiles))
+        return false;
+    settings->SetKbmProfiles(profiles);
+    auto sens = QJsonDocument::fromJson(text.toUtf8()).object().value("sensitivity").toObject();
+    for (auto it = sens.begin(); it != sens.end(); ++it)
+        if (it.value().isDouble())
+            setKbmValue(it.key(), it.value().toDouble());
+    return true;
+}
+
+void QmlSettings::resetKbmProfiles()
+{
+    settings->SetKbmProfiles(KbmDefaultGta6Profiles());
 }
 
 bool QmlSettings::keyboardEnabled() const

@@ -38,7 +38,7 @@ struct MouseStickConfig
 	double counts_per_sec_full = 4000.0;
 	double sens_x = 1.0;
 	double sens_y = 1.0;
-	double aim_multiplier = 0.6;     // applied while the aim button is held
+	double aim_multiplier = 1.0;     // applied while the aim button is held
 	// Most games ignore small stick values (inner deadzone). Any non-zero movement is pushed past it.
 	double anti_deadzone = 0.15;     // 0..0.9
 	// Mouse movements below this normalized magnitude are ignored (sensor noise).

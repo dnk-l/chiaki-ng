@@ -548,6 +548,13 @@ public:
     bool mouseTouchEnabled() const;
     void setMouseTouchEnabled(bool enabled);
     bool mouseStickEnabled() const;
+    // keyboard & mouse mode: sensitivity values by name (see kbmValue in qmlsettings.cpp)
+    Q_INVOKABLE double kbmValue(const QString &name) const;
+    Q_INVOKABLE void setKbmValue(const QString &name, double value);
+    Q_INVOKABLE QString kbmProfileSummary() const;
+    Q_INVOKABLE bool exportKbmProfiles(const QUrl &url) const;
+    Q_INVOKABLE bool importKbmProfiles(const QUrl &url);
+    Q_INVOKABLE void resetKbmProfiles();
     void setMouseStickEnabled(bool enabled);
 
     bool keyboardEnabled() const;

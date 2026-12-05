@@ -30,6 +30,8 @@ set(SOURCE_FILES
 	src/kbmstick.cpp
 	include/kbmrawinput.h
 	src/kbmrawinput.cpp
+	include/kbmprofile.h
+	src/kbmprofile.cpp
 	include/sessionlog.h
 	src/sessionlog.cpp
 	include/settings.h

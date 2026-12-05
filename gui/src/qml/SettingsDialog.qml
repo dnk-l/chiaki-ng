@@ -2525,6 +2525,101 @@ DialogView {
                                 }
                             }
                         }
+
+                        // ---- Keyboard & mouse mode (mouse as right stick) ----
+                        Label {
+                            visible: Chiaki.settings.mouseStickEnabled
+                            Layout.columnSpan: 3
+                            Layout.topMargin: 25
+                            Layout.alignment: Qt.AlignHCenter
+                            font.bold: true
+                            text: qsTr("Keyboard & mouse: sensitivity (applies live during the stream)")
+                        }
+                        Label {
+                            visible: Chiaki.settings.mouseStickEnabled
+                            Layout.columnSpan: 3
+                            Layout.alignment: Qt.AlignHCenter
+                            opacity: 0.8
+                            text: qsTr("Profiles: ") + Chiaki.settings.kbmProfileSummary() + qsTr("   |   Free the mouse: Ctrl+Alt+F12")
+                        }
+                        Repeater {
+                            model: [
+                                { key: "sens_x", label: qsTr("Horizontal sensitivity"), from: 0.1, to: 5.0, step: 0.05 },
+                                { key: "sens_y", label: qsTr("Vertical sensitivity"), from: 0.1, to: 5.0, step: 0.05 },
+                                { key: "aim_multiplier", label: qsTr("Aim sensitivity (while L2)"), from: 0.2, to: 3.0, step: 0.05 },
+                                { key: "counts_per_sec_full", label: qsTr("Mouse speed for full stick (counts/s)"), from: 500, to: 20000, step: 100 },
+                                { key: "anti_deadzone", label: qsTr("Game deadzone compensation"), from: 0.0, to: 0.5, step: 0.01 },
+                                { key: "input_deadzone", label: qsTr("Mouse noise deadzone"), from: 0.0, to: 0.2, step: 0.005 },
+                                { key: "curve_exponent", label: qsTr("Response curve (<1 fast start, >1 precise)"), from: 0.3, to: 3.0, step: 0.05 },
+                                { key: "max_output", label: qsTr("Maximum stick output"), from: 0.3, to: 1.0, step: 0.01 },
+                                { key: "smoothing", label: qsTr("Smoothing (0 = off)"), from: 0.0, to: 0.9, step: 0.05 }
+                            ]
+                            delegate: RowLayout {
+                                required property var modelData
+                                visible: Chiaki.settings.mouseStickEnabled
+                                Layout.columnSpan: 3
+                                Layout.alignment: Qt.AlignHCenter
+                                spacing: 12
+                                Label {
+                                    text: modelData.label
+                                    Layout.preferredWidth: 360
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                                Slider {
+                                    id: kbmSlider
+                                    Layout.preferredWidth: 380
+                                    from: modelData.from
+                                    to: modelData.to
+                                    stepSize: modelData.step
+                                    value: Chiaki.settings.kbmValue(modelData.key)
+                                    onMoved: Chiaki.settings.setKbmValue(modelData.key, value)
+                                }
+                                Label {
+                                    text: kbmSlider.value.toFixed(modelData.step >= 1 ? 0 : (modelData.step >= 0.05 ? 2 : 3))
+                                    Layout.preferredWidth: 70
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: Chiaki.settings.mouseStickEnabled
+                            Layout.columnSpan: 3
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 12
+                            CheckBox {
+                                text: qsTr("Invert vertical axis")
+                                checked: Chiaki.settings.kbmValue("invert_y") > 0
+                                onToggled: Chiaki.settings.setKbmValue("invert_y", checked ? 1 : 0)
+                            }
+                            Button {
+                                text: qsTr("Export profiles")
+                                onClicked: kbmExportDialog.open()
+                            }
+                            Button {
+                                text: qsTr("Import profiles")
+                                onClicked: kbmImportDialog.open()
+                            }
+                            Button {
+                                text: qsTr("Reset GTA 6 profiles")
+                                onClicked: Chiaki.settings.resetKbmProfiles()
+                            }
+                            Label {
+                                id: kbmImportStatus
+                                text: ""
+                            }
+                        }
+                        FileDialog {
+                            id: kbmExportDialog
+                            fileMode: FileDialog.SaveFile
+                            defaultSuffix: "json"
+                            nameFilters: ["JSON (*.json)"]
+                            onAccepted: kbmImportStatus.text = Chiaki.settings.exportKbmProfiles(selectedFile) ? qsTr("Exported") : qsTr("Export failed")
+                        }
+                        FileDialog {
+                            id: kbmImportDialog
+                            fileMode: FileDialog.OpenFile
+                            nameFilters: ["JSON (*.json)"]
+                            onAccepted: kbmImportStatus.text = Chiaki.settings.importKbmProfiles(selectedFile) ? qsTr("Imported, reconnect to use the new keys") : qsTr("Invalid profile file")
+                        }
                     }
                 }
             }

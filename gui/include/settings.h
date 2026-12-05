@@ -7,6 +7,7 @@
 
 #include "host.h"
 #include "kbmstick.h"
+#include "kbmprofile.h"
 
 #include <QSettings>
 #include <QList>
@@ -452,6 +453,12 @@ class Settings : public QObject
 		// Qt::MouseButton -> Chiaki button (same encoding as the keyboard mapping)
 		QMap<int, int> GetMouseButtonMapping() const;
 		void SetMouseButtonMapping(const QMap<int, int> &mapping);
+		QList<KbmProfile> GetKbmProfiles() const;
+		void SetKbmProfiles(const QList<KbmProfile> &profiles);
+		int GetKbmActiveProfile() const;
+		double GetKbmCurveExponent() const;
+		void SetKbmCurveExponent(double e);
+		void SetKbmActiveProfile(int index);
 
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);
@@ -753,6 +760,7 @@ class Settings : public QObject
 		void ControllerMappingsUpdated();
 		void CurrentProfileChanged();
 		void ProfilesUpdated();
+		void KbmConfigChanged();
 		void PlaceboSettingsUpdated();
 };
 

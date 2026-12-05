@@ -7658,8 +7658,15 @@ void QmlMainWindow::kbmSessionChanged(StreamSession *s)
         delete kbm_raw;
         kbm_raw = nullptr;
     }
-    if (!s || !s->MouseStickEnabled())
+    if (!s || !s->MouseStickEnabled()) {
+        setTitle(QStringLiteral("chiaki-ng"));
         return;
+    }
+    // active profile shown in the window title / taskbar (F1/F2/F3 switch it)
+    setTitle(QStringLiteral("chiaki-ng - ") + s->KbmActiveProfileName());
+    connect(s, &StreamSession::KbmProfileChanged, this, [this](int, QString name) {
+        setTitle(QStringLiteral("chiaki-ng - ") + name);
+    });
     if (!KbmRawInput::Supported()) {
         qCWarning(chiakiGui) << "Mouse as right stick: raw mouse input is only implemented on Windows";
         return;

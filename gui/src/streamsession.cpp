@@ -522,6 +522,13 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		mouse_touch_enabled = false;
 		mouse_stick.SetConfig(connect_info.settings->GetMouseStickConfig());
 		mouse_button_map = connect_info.settings->GetMouseButtonMapping();
+		kbm_profiles = connect_info.settings->GetKbmProfiles();
+		// calibration: slider changes apply to the running stream
+		Settings *kbm_settings = connect_info.settings;
+		connect(kbm_settings, &Settings::KbmConfigChanged, this, [this, kbm_settings] {
+			mouse_stick.SetConfig(kbm_settings->GetMouseStickConfig());
+		});
+		kbm_active_profile = qBound(0, connect_info.settings->GetKbmActiveProfile(), qMax(0, (int)kbm_profiles.size() - 1));
 		kbm_timer = new QTimer(this);
 		kbm_timer->setTimerType(Qt::PreciseTimer);
 		// matches the minimum interval between two controller packets in lib/src/feedbacksender.c
@@ -918,11 +925,10 @@ void StreamSession::HandleMousePressEvent(QMouseEvent *event)
 {
 	if(mouse_stick_enabled)
 	{
-		if(mouse_button_map.contains(event->button()))
-		{
-			ApplyMappedButton(mouse_button_map[event->button()], true);
+		const auto &buttons = kbm_profiles.isEmpty() ? mouse_button_map : kbm_profiles[kbm_active_profile].mouse_buttons;
+		auto it = buttons.find(event->button());
+		if(it != buttons.end() && ApplyKbmButton(it.value(), true))
 			SendFeedbackState();
-		}
 		return;
 	}
 	if(!mouse_touch_enabled)
@@ -937,11 +943,10 @@ void StreamSession::HandleMouseReleaseEvent(QMouseEvent *event)
 {
 	if(mouse_stick_enabled)
 	{
-		if(mouse_button_map.contains(event->button()))
-		{
-			ApplyMappedButton(mouse_button_map[event->button()], false);
+		const auto &buttons = kbm_profiles.isEmpty() ? mouse_button_map : kbm_profiles[kbm_active_profile].mouse_buttons;
+		auto it = buttons.find(event->button());
+		if(it != buttons.end() && ApplyKbmButton(it.value(), false))
 			SendFeedbackState();
-		}
 		return;
 	}
 	if(!mouse_touch_enabled)
@@ -983,6 +988,28 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
 	if(!keyboard_controller_enabled)
 		return;
+	if(mouse_stick_enabled && !kbm_profiles.isEmpty())
+	{
+		if(event->isAutoRepeat())
+			return;
+		bool press = event->type() == QEvent::Type::KeyPress;
+		if(press)
+		{
+			for(int i = 0; i < kbm_profiles.size(); i++)
+			{
+				if(kbm_profiles[i].switch_key && kbm_profiles[i].switch_key == event->key())
+				{
+					ActivateKbmProfile(i);
+					return;
+				}
+			}
+		}
+		const auto &keys = kbm_profiles[kbm_active_profile].keys;
+		auto it = keys.find(event->key());
+		if(it != keys.end() && ApplyKbmButton(it.value(), press))
+			SendFeedbackState();
+		return;
+	}
 	if(key_map.contains(Qt::Key(event->key())) == false)
 		return;
 
@@ -1069,7 +1096,8 @@ void StreamSession::KbmTick()
 	qint64 now = kbm_clock.nsecsElapsed();
 	double dt = (now - kbm_last_tick_ns) / 1e9;
 	kbm_last_tick_ns = now;
-	bool aiming = keyboard_state.l2_state > 0;
+	bool aim_on_l2 = kbm_profiles.isEmpty() || kbm_profiles[kbm_active_profile].aim_on_l2;
+	bool aiming = aim_on_l2 && keyboard_state.l2_state > 0;
 	auto v = mouse_stick.Process(kbm_dx, kbm_dy, dt, aiming);
 	kbm_dx = 0;
 	kbm_dy = 0;
@@ -1082,8 +1110,39 @@ void StreamSession::KbmTick()
 	SendFeedbackState();
 }
 
+bool StreamSession::ApplyKbmButton(int button, bool press)
+{
+	// Several keys can drive one button: it is only released when the last of them is released,
+	// and a release without a matching press (e.g. after a profile switch) is ignored.
+	int &count = kbm_held[button];
+	if(press)
+	{
+		if(count++ > 0)
+			return false;
+	}
+	else
+	{
+		if(count == 0)
+			return false;
+		if(--count > 0)
+			return false;
+	}
+	return ApplyMappedButton(button, press);
+}
+
+void StreamSession::ActivateKbmProfile(int index)
+{
+	if(index < 0 || index >= kbm_profiles.size())
+		return;
+	// never carry a held button from one layout to the other
+	ReleaseAllKbmInputs();
+	kbm_active_profile = index;
+	emit KbmProfileChanged(index, kbm_profiles[index].name);
+}
+
 void StreamSession::ReleaseAllKbmInputs()
 {
+	kbm_held.clear();
 	chiaki_controller_state_set_idle(&keyboard_state);
 	key_stick.Reset();
 	mouse_stick.Reset();

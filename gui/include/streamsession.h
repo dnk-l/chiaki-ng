@@ -39,6 +39,7 @@
 #include <QMutex>
 #include <QTimer>
 #include <QQueue>
+#include <QHash>
 #include <QElapsedTimer>
 #include <QThread>
 #include <QWaitCondition>
@@ -235,6 +236,11 @@ class StreamSession : public QObject
 		kbm::MouseStick mouse_stick;
 		kbm::KeyStick key_stick;
 		QMap<int, int> mouse_button_map;
+		QList<KbmProfile> kbm_profiles;
+		int kbm_active_profile = 0;
+		QHash<int, int> kbm_held;      // button -> number of keys/mouse buttons holding it
+		bool ApplyKbmButton(int button, bool press);
+		void ActivateKbmProfile(int index);
 		qint64 kbm_dx = 0, kbm_dy = 0;
 		QTimer *kbm_timer = nullptr;
 		QElapsedTimer kbm_clock;
@@ -395,6 +401,8 @@ class StreamSession : public QObject
 		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
 
 		bool MouseStickEnabled() const { return mouse_stick_enabled; }
+		int KbmActiveProfile() const { return kbm_active_profile; }
+		QString KbmActiveProfileName() const { return kbm_profiles.value(kbm_active_profile).name; }
 		// Raw relative mouse motion (counts), accumulated until the next send tick
 		void AddRawMouseDelta(long dx, long dy) { kbm_dx += dx; kbm_dy += dy; kbm_raw_events++; }
 		// Releases every key, button and stick driven by keyboard/mouse (focus loss, emergency key)
@@ -422,6 +430,7 @@ class StreamSession : public QObject
 		void FramesLostChanged();
 		void MutedChanged();
 		void CantDisplayChanged(bool cant_display);
+		void KbmProfileChanged(int index, QString name);
 		void FecFailure();
 
 	private slots:
