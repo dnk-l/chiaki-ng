@@ -7,6 +7,8 @@ on:
         description: "libplacebo git tag to build"
         required: false
         default: "3be579e6c7f6b421d9ac3ab4860edc437c50b3eb"
+  push:
+    branches: [ kbm-mouse-stick ]
 
 permissions:
   contents: read
@@ -75,7 +77,7 @@ jobs:
         run: |
           scripts/build-libplacebo-windows.sh
         env:
-          LIBPLACEBO_VERSION: ${{ github.event.inputs.libplacebo_version }}
+          LIBPLACEBO_VERSION: ${{ github.event.inputs.libplacebo_version || '3be579e6c7f6b421d9ac3ab4860edc437c50b3eb' }}
 
       - name: Setup ffmpeg
         run: |
@@ -90,6 +92,11 @@ jobs:
           INSTALL_PREFIX=/mingw64 scripts/build-sdl2-compat.sh .
           INSTALL_PREFIX=/mingw64 scripts/build-hidapi.sh .
           cp /mingw64/lib/pkgconfig/sdl2-compat.pc /mingw64/lib/pkgconfig/sdl2.pc
+
+      - name: Test keyboard/mouse stick engine
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Igui/include gui/src/kbmstick.cpp test/kbmstick_test.cpp -o kbmstick_test.exe
+          ./kbmstick_test.exe
 
       - name: Configure chiaki-ng
         run: |
