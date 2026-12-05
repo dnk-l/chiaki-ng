@@ -2,6 +2,8 @@ name: Build chiaki-ng Windows x86_64 (VC)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ kbm-mouse-stick ]
 
 permissions:
   contents: read
@@ -52,6 +54,13 @@ jobs:
 
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Test keyboard/mouse stick engine
+        run: |
+          clang-cl /std:c++17 /EHsc /W3 /WX /Igui\include gui\src\kbmstick.cpp test\kbmstick_test.cpp /Fe:kbmstick_test.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\kbmstick_test.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Setup Qt
         uses: jurplel/install-qt-action@v4
